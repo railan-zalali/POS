@@ -196,38 +196,38 @@
 ## 📋 SPRINT 4 — Pembelian & Penerimaan (1 minggu)
 
 ### S4-1: Purchase Order
-- [ ] Halaman list PO: nomor, supplier, tanggal, total, status
-- [ ] Filter: supplier, status, tanggal range
-- [ ] Form buat PO:
-  - [ ] Header: supplier, tanggal, expected delivery, catatan
-  - [ ] **Pilih produk:** modal/drawer search produk dengan produk terendah stok di atas
-  - [ ] Multi-select produk (checkbox) dalam 1 sesi pencarian
-  - [ ] Item list: nama produk, satuan, qty, harga beli, subtotal
-  - [ ] Edit inline qty & harga per item
-  - [ ] Hapus item
-  - [ ] Auto-group per supplier jika ada produk dari supplier berbeda
-  - [ ] Kalkulasi total
-  - [ ] Preview sebelum submit: list PO per supplier
-  - [ ] Generate nomor PO per supplier (PO-[KODE_SUPPLIER]-YYYYMMDD-XXXX)
-- [ ] Detail PO: items + status penerimaan
-- [ ] Edit PO (hanya jika status draft)
-- [ ] Cancel PO
-- [ ] Print PO
+- [x] Halaman list PO: nomor, supplier, tanggal, total, status
+- [x] Filter: supplier, status, tanggal range
+- [x] Form buat PO:
+  - [x] Header: supplier, tanggal, expected delivery, catatan
+  - [x] **Pilih produk:** modal/drawer search produk dengan produk terendah stok di atas
+  - [x] Multi-select produk (checkbox) dalam 1 sesi pencarian
+  - [x] Item list: nama produk, satuan, qty, harga beli, subtotal
+  - [x] Edit inline qty & harga per item
+  - [x] Hapus item
+  - [x] Auto-group per supplier jika ada produk dari supplier berbeda
+  - [x] Kalkulasi total
+  - [x] Preview sebelum submit: list PO per supplier
+  - [x] Generate nomor PO per supplier (PO-[KODE_SUPPLIER]-YYYYMMDD-XXXX)
+- [x] Detail PO: items + status penerimaan
+- [x] Edit PO (hanya jika status draft)
+- [x] Cancel PO
+- [x] Print PO
 
 ### S4-2: Goods Receipt Note (GRN)
-- [ ] Buat GRN dari PO (tombol "Terima Barang" di detail PO)
-- [ ] Form GRN:
-  - [ ] Header: nomor GRN (auto), referensi PO, tanggal terima, supplier
-  - [ ] Upload bukti penerimaan: drag & drop multi-file (foto/dokumen)
-  - [ ] Item list: nama produk, qty dipesan, **qty diterima** (bisa sebagian), harga, subtotal
-  - [ ] Field tanggal kadaluarsa per item (OPTIONAL, untuk FEFO)
-  - [ ] Field nomor batch per item (auto-generate atau manual)
-  - [ ] Catatan per item
-  - [ ] Catatan umum GRN
-- [ ] Submit GRN → create product_batches → update stok → update PO status
-- [ ] Status PO otomatis: Partial (ada yang belum diterima) / Fully Received
-- [ ] Detail GRN: items + foto bukti
-- [ ] List GRN dengan filter
+- [x] Buat GRN dari PO (tombol "Terima Barang" di detail PO)
+- [x] Form GRN:
+  - [x] Header: nomor GRN (auto), referensi PO, tanggal terima, supplier
+  - [x] Upload bukti penerimaan: drag & drop multi-file (foto/dokumen)
+  - [x] Item list: nama produk, qty dipesan, **qty diterima** (bisa sebagian), harga, subtotal
+  - [x] Field tanggal kadaluarsa per item (OPTIONAL, untuk FEFO)
+  - [x] Field nomor batch per item (auto-generate atau manual)
+  - [x] Catatan per item
+  - [x] Catatan umum GRN
+- [x] Submit GRN → create product_batches → update stok → update PO status
+- [x] Status PO otomatis: Partial (ada yang belum diterima) / Fully Received
+- [x] Detail GRN: items + foto bukti
+- [x] List GRN dengan filter
 
 ---
 
@@ -293,32 +293,32 @@
 ## ⚙️ SPRINT 6 — Stok Opname, Pengaturan & Polish (3 hari)
 
 ### S6-1: Stok Opname
-- [ ] Buat sesi opname baru (pilih kategori atau semua produk)
-- [ ] Tabel input stok aktual per produk (bandingkan dengan sistem)
-- [ ] Highlight selisih: hijau (lebih), merah (kurang), abu (sama)
-- [ ] Submit → generate adjustment & update stok
-- [ ] Riwayat opname
+- [x] Buat sesi opname baru (pilih kategori atau semua produk)
+- [x] Tabel input stok aktual per produk (bandingkan dengan sistem)
+- [x] Highlight selisih: hijau (lebih), merah (kurang), abu (sama)
+- [x] Submit → generate adjustment & update stok
+- [x] Riwayat opname
 
 ### S6-2: Pengaturan Aplikasi
-- [ ] Tab: Informasi Toko (nama, alamat, logo, HP, no. pajak)
-- [ ] Tab: Nomor Dokumen (format invoice, PO, GRN)
-- [ ] Tab: Stok & Inventori (default FIFO/FEFO, min stok global)
-- [ ] Tab: Pajak (PPN aktif/non-aktif, %)
-- [ ] Tab: Notifikasi (threshold stok, hari sebelum expired)
-- [ ] Tab: Tampilan (timezone, format tanggal/angka)
-- [ ] Tab: Printer (thermal receipt settings)
-- [ ] Save & preview perubahan
+- [x] Tab: Informasi Toko (nama, alamat, logo, HP, no. pajak)
+- [x] Tab: Nomor Dokumen (format invoice, PO, GRN)
+- [x] Tab: Stok & Inventori (default FIFO/FEFO, min stok global)
+- [x] Tab: Pajak (PPN aktif/non-aktif, %)
+- [x] Tab: Notifikasi (threshold stok, hari sebelum expired)
+- [x] Tab: Tampilan (timezone, format tanggal/angka)
+- [x] Tab: Printer (thermal receipt settings)
+- [x] Save & preview perubahan
 
 ### S6-3: UI Polish & Accessibility
 - [ ] Audit WCAG 2.1 AA: contrast, focus, ARIA
-- [ ] Skeleton loading untuk semua halaman
-- [ ] Empty states (ilustrasi + CTA)
+- [x] Skeleton loading untuk semua halaman inti Sprint 6
+- [x] Empty states (ilustrasi + CTA)
 - [ ] Error boundaries
 - [ ] 404 & 500 pages
 - [ ] Mobile responsive audit
 - [ ] Keyboard navigation test
 - [ ] Performance audit (Lighthouse)
-- [ ] Loading states & optimistic updates
+- [x] Loading states & optimistic updates
 
 ---
 
