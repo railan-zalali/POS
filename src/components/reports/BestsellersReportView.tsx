@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Download, RefreshCw, Trophy } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, Trophy, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,7 +13,12 @@ import { useReports, type BestsellersReportData } from '@/hooks/useReports'
 import { useCategories } from '@/hooks/useCategories'
 import { formatCurrency } from '@/lib/utils/currency'
 import { getCurrentMonthRange } from '@/lib/utils/date'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 
@@ -72,13 +77,33 @@ export function BestsellersReportView() {
     [report?.rows],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'produk-terlaris.csv',
-      ['Kode', 'Produk', 'Kategori', 'Qty', 'Unit', 'Revenue', 'Transaksi'],
-      exportRows,
-    )
-  }
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'produk-terlaris',
+      sheetName: 'Terlaris',
+      title: 'Produk Terlaris',
+      subtitle: 'Ranking produk berdasarkan qty dan revenue.',
+      dateRange: `${dateRange.from.toLocaleDateString('id-ID')} - ${dateRange.to.toLocaleDateString('id-ID')}`,
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Kode', 'Produk', 'Kategori', 'Qty', 'Unit', 'Revenue', 'Transaksi'],
+      rows: exportRows,
+      summary: [
+        { label: 'Top quantity', value: report?.topProductByQuantity?.productName ?? '-' },
+        { label: 'Top revenue', value: report?.topProductByRevenue?.productName ?? '-' },
+        { label: 'Jumlah produk', value: String(report?.rows.length ?? 0) },
+        { label: 'Revenue total', value: formatCurrency((report?.rows ?? []).reduce((sum, row) => sum + row.revenue, 0)) },
+      ],
+    }),
+    [dateRange.from, dateRange.to, exportRows, report?.rows, report?.topProductByQuantity?.productName, report?.topProductByRevenue?.productName],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -91,9 +116,21 @@ export function BestsellersReportView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }

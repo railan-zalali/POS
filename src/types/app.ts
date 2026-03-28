@@ -152,6 +152,7 @@ export interface DateRange {
 export interface ReportFilters {
   dateRange?: DateRange;
   categoryId?: string;
+  productId?: string;
   supplierId?: string;
   customerId?: string;
   cashierId?: string;
@@ -172,8 +173,11 @@ export interface StockCheckResult {
 export interface DashboardKPI {
   todaySales: number;
   todayTransactions: number;
+  weekSales: number;
+  weekTransactions: number;
   monthSales: number;
   monthGrowthPercent: number;
+  totalCustomers: number;
   lowStockCount: number;
   totalReceivables: number;
 }

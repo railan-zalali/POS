@@ -14,16 +14,25 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Download, RefreshCw, Receipt } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, Receipt, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DateRangePicker } from '@/components/shared'
 import { SectionCard, MetricCard, SimpleTable } from './ReportWidgets'
 import { useReports, type SalesReportData } from '@/hooks/useReports'
+import { useProducts } from '@/hooks/useProducts'
+import { useCategories } from '@/hooks/useCategories'
+import { useCustomers } from '@/hooks/useCustomers'
+import { useUsers } from '@/hooks/useUsers'
 import { formatCurrency } from '@/lib/utils/currency'
 import { formatDateShort, getCurrentMonthRange } from '@/lib/utils/date'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PageHeader, EmptyState } from '@/components/shared'
 import { toast } from 'sonner'
@@ -45,10 +54,18 @@ const PIE_COLORS = ['#0f766e', '#2563eb', '#f59e0b', '#ef4444']
 
 export function SalesReportView() {
   const { fetchSalesReport } = useReports()
+  const { activeProducts } = useProducts()
+  const { activeCategories } = useCategories()
+  const { activeCustomers } = useCustomers()
+  const { activeUsers, fetchUsers } = useUsers()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<SalesReportData | null>(null)
   const [dateRange, setDateRange] = useState(getCurrentMonthRange())
+  const [categoryId, setCategoryId] = useState('')
+  const [productId, setProductId] = useState('')
+  const [customerId, setCustomerId] = useState('')
+  const [cashierId, setCashierId] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('')
   const [status, setStatus] = useState('')
 
@@ -59,6 +76,10 @@ export function SalesReportView() {
     try {
       const data = await fetchSalesReport({
         dateRange,
+        categoryId: categoryId || undefined,
+        productId: productId || undefined,
+        customerId: customerId || undefined,
+        cashierId: cashierId || undefined,
         paymentMethod: paymentMethod || undefined,
         status: status || undefined,
       })
@@ -70,11 +91,15 @@ export function SalesReportView() {
     } finally {
       setLoading(false)
     }
-  }, [dateRange, fetchSalesReport, paymentMethod, status])
+  }, [cashierId, categoryId, customerId, dateRange, fetchSalesReport, paymentMethod, productId, status])
 
   useEffect(() => {
     void loadReport()
   }, [loadReport])
+
+  useEffect(() => {
+    void fetchUsers()
+  }, [fetchUsers])
 
   const chartData = useMemo(
     () =>
@@ -112,13 +137,43 @@ export function SalesReportView() {
     [report?.rows],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'laporan-penjualan.csv',
-      ['Invoice', 'Tanggal', 'Pelanggan', 'Metode Bayar', 'Status', 'Subtotal', 'Diskon', 'Pajak', 'Total'],
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'laporan-penjualan',
+      sheetName: 'Penjualan',
+      title: 'Laporan Penjualan',
+      subtitle: 'Analisis transaksi, metode pembayaran, dan tren pendapatan.',
+      dateRange: `${dateRange.from.toLocaleDateString('id-ID')} - ${dateRange.to.toLocaleDateString('id-ID')}`,
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Invoice', 'Tanggal', 'Pelanggan', 'Metode Bayar', 'Status', 'Subtotal', 'Diskon', 'Pajak', 'Total'],
+      rows: exportRows,
+      summary: [
+        { label: 'Revenue', value: formatCurrency(report?.totalRevenue ?? 0) },
+        { label: 'Transaksi', value: String(report?.totalTransactions ?? 0) },
+        { label: 'Diskon', value: formatCurrency(report?.totalDiscount ?? 0) },
+        { label: 'Pajak', value: formatCurrency(report?.totalTax ?? 0) },
+        { label: 'Rata-rata', value: formatCurrency(report?.averageTransactionValue ?? 0) },
+      ],
+    }),
+    [
+      dateRange.from,
+      dateRange.to,
       exportRows,
-    )
-  }
+      report?.averageTransactionValue,
+      report?.totalDiscount,
+      report?.totalRevenue,
+      report?.totalTax,
+      report?.totalTransactions,
+    ],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -131,9 +186,21 @@ export function SalesReportView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }
@@ -172,6 +239,70 @@ export function SalesReportView() {
                 {STATUS_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-[220px]">
+            <label className="mb-2 block text-sm font-medium">Kategori</label>
+            <Select value={categoryId || 'all'} onValueChange={(value) => setCategoryId(value === 'all' ? '' : value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Semua kategori" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua kategori</SelectItem>
+                {activeCategories.map((category) => (
+                  <SelectItem key={category.id} value={category.id}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-[220px]">
+            <label className="mb-2 block text-sm font-medium">Produk</label>
+            <Select value={productId || 'all'} onValueChange={(value) => setProductId(value === 'all' ? '' : value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Semua produk" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua produk</SelectItem>
+                {activeProducts.map((product) => (
+                  <SelectItem key={product.id} value={product.id}>
+                    {product.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-[220px]">
+            <label className="mb-2 block text-sm font-medium">Pelanggan</label>
+            <Select value={customerId || 'all'} onValueChange={(value) => setCustomerId(value === 'all' ? '' : value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Semua pelanggan" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua pelanggan</SelectItem>
+                {activeCustomers.map((customer) => (
+                  <SelectItem key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-[220px]">
+            <label className="mb-2 block text-sm font-medium">Kasir</label>
+            <Select value={cashierId || 'all'} onValueChange={(value) => setCashierId(value === 'all' ? '' : value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Semua kasir" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua kasir</SelectItem>
+                {activeUsers.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.full_name}
                   </SelectItem>
                 ))}
               </SelectContent>

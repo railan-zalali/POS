@@ -128,7 +128,7 @@ export default function LoginForm() {
             id="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
-            placeholder="••••••••"
+            placeholder="Masukkan password"
             {...register("password")}
             className={`w-full px-4 py-3 pr-12 rounded-xl border text-sm transition-all duration-200
               bg-input text-foreground placeholder:text-muted-foreground
@@ -139,6 +139,7 @@ export default function LoginForm() {
             type="button"
             id="toggle-password"
             onClick={() => setShowPassword(!showPassword)}
+            aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
             className="absolute inset-y-0 right-0 flex items-center px-4 text-muted-foreground hover:text-foreground transition-colors"
           >
             {showPassword ? (

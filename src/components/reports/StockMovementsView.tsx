@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, RefreshCw, ArrowUpDown } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, ArrowUpDown, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -11,7 +11,12 @@ import { PageHeader } from '@/components/shared'
 import { MetricCard, SectionCard, SimpleTable } from './ReportWidgets'
 import { useStockMovements, type StockMovementType } from '@/hooks/useStockMovements'
 import { formatDateTime } from '@/lib/utils/date'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { toast } from 'sonner'
 
 const MOVEMENT_OPTIONS = [
@@ -71,15 +76,14 @@ export function StockMovementsView() {
         row.quantity ?? 0,
         row.stock_before ?? 0,
         row.stock_after ?? 0,
+        row.product_batches?.batch_number ?? '-',
         row.reference_number ?? row.reference_id ?? '-',
       ]),
     [movements],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'pergerakan-stok.csv',
-      ['Waktu', 'Produk', 'Tipe', 'Qty', 'Before', 'After', 'Referensi'],
+  const exportRows = useMemo(
+    () =>
       movements.map((row) => [
         row.created_at,
         row.product_name ?? row.products?.name ?? '-',
@@ -87,10 +91,44 @@ export function StockMovementsView() {
         row.quantity ?? 0,
         row.stock_before ?? 0,
         row.stock_after ?? 0,
+        row.product_batches?.batch_number ?? '-',
         row.reference_number ?? row.reference_id ?? '-',
       ]),
-    )
-  }
+    [movements],
+  )
+
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'pergerakan-stok',
+      sheetName: 'MutasiStok',
+      title: 'Pergerakan Stok',
+      subtitle: 'Pantau semua mutasi masuk/keluar stok dari pembelian, penjualan, dan penyesuaian.',
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Waktu', 'Produk', 'Tipe', 'Qty', 'Before', 'After', 'Batch', 'Referensi'],
+      rows: exportRows,
+      summary: [
+        { label: 'Mutasi masuk', value: String(inboundMovements.length) },
+        { label: 'Mutasi keluar', value: String(outboundMovements.length) },
+        {
+          label: 'Net movement',
+          value: String(
+            inboundMovements.reduce((sum, row) => sum + (row.quantity ?? 0), 0) -
+              outboundMovements.reduce((sum, row) => sum + (row.quantity ?? 0), 0),
+          ),
+        },
+        { label: 'Total mutasi', value: String(totalCount) },
+      ],
+    }),
+    [exportRows, inboundMovements, outboundMovements, totalCount],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -103,9 +141,21 @@ export function StockMovementsView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={movements.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={movements.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={movements.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={movements.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={movements.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }
@@ -172,7 +222,7 @@ export function StockMovementsView() {
 
       <SectionCard title="Detail Mutasi" description="Riwayat lengkap pergerakan stok.">
         <SimpleTable
-          headers={['Waktu', 'Produk', 'Tipe', 'Qty', 'Before', 'After', 'Referensi']}
+          headers={['Waktu', 'Produk', 'Tipe', 'Qty', 'Before', 'After', 'Batch', 'Referensi']}
           rows={rows}
           isLoading={loading}
           emptyTitle="Tidak ada mutasi"

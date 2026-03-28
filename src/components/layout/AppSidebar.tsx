@@ -287,7 +287,7 @@ export function AppSidebar() {
                       isActive={!!isActive}
                       tooltip={item.title}
                     >
-                      <Link href={item.url!}>
+                      <Link href={item.url!} aria-current={isActive ? "page" : undefined}>
                         <item.icon className="h-4 w-4" />
                         <span>{item.title}</span>
                       </Link>
@@ -330,7 +330,7 @@ export function AppSidebar() {
                                 asChild
                                 isActive={subActive}
                               >
-                                <Link href={subItem.url}>
+                                <Link href={subItem.url} aria-current={subActive ? "page" : undefined}>
                                   {subItem.icon && (
                                     <subItem.icon className="h-3.5 w-3.5 mr-1.5 shrink-0" />
                                   )}

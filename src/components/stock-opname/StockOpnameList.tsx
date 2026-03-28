@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ClipboardCheck, Download, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -45,6 +45,7 @@ export function StockOpnameList() {
 
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusFilter>('')
+  const deferredSearch = useDeferredValue(search)
 
   useEffect(() => {
     void fetchStockOpnames({ page: 1, pageSize: 50 })
@@ -55,7 +56,7 @@ export function StockOpnameList() {
   }, [error])
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase()
+    const term = deferredSearch.trim().toLowerCase()
     return stockOpnames.filter((opname) => {
       if (status && opname.status !== status) return false
       if (!term) return true
@@ -68,7 +69,7 @@ export function StockOpnameList() {
         .toLowerCase()
         .includes(term)
     })
-  }, [stockOpnames, search, status])
+  }, [stockOpnames, deferredSearch, status])
 
   const summary = useMemo(() => {
     const totalSessions = filtered.length
@@ -206,7 +207,7 @@ export function StockOpnameList() {
             />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border">
-              <Table>
+              <Table className="min-w-[720px]">
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableHead>Nomor</TableHead>
@@ -221,7 +222,19 @@ export function StockOpnameList() {
                   {filtered.map((opname) => {
                     const diff = getNetDifference(opname)
                     return (
-                      <TableRow key={opname.id} className="cursor-pointer" onClick={() => router.push(`/stock/opname/${opname.id}`)}>
+                      <TableRow
+                        key={opname.id}
+                        className="cursor-pointer"
+                        role="link"
+                        tabIndex={0}
+                        aria-label={`Buka detail opname ${opname.opname_number}`}
+                        onClick={() => router.push(`/stock/opname/${opname.id}`)}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          event.preventDefault()
+                          router.push(`/stock/opname/${opname.id}`)
+                        }}
+                      >
                         <TableCell className="font-medium">{opname.opname_number}</TableCell>
                         <TableCell>{formatDateShort(opname.opname_date)}</TableCell>
                         <TableCell>{renderStatus(opname.status)}</TableCell>

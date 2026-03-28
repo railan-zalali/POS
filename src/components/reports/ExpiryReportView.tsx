@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Download, RefreshCw, AlertTriangle } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, AlertTriangle, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -10,7 +10,12 @@ import { PageHeader } from '@/components/shared'
 import { MetricCard, SectionCard, SimpleTable } from './ReportWidgets'
 import { useReports, type ExpiryReportData } from '@/hooks/useReports'
 import { formatCurrency } from '@/lib/utils/currency'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { toast } from 'sonner'
 
 const DAYS_OPTIONS = [7, 14, 30, 60, 90]
@@ -57,13 +62,32 @@ export function ExpiryReportView() {
     [report?.rows],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'laporan-kadaluarsa.csv',
-      ['Batch', 'Produk', 'Kode', 'Kategori', 'Sisa', 'Unit', 'Expired', 'Sisa Hari', 'Nilai'],
-      exportRows,
-    )
-  }
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'laporan-kadaluarsa',
+      sheetName: 'Kadaluarsa',
+      title: 'Laporan Kadaluarsa',
+      subtitle: 'Pantau batch yang sudah lewat atau akan lewat masa expired.',
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Batch', 'Produk', 'Kode', 'Kategori', 'Sisa', 'Unit', 'Expired', 'Sisa Hari', 'Nilai'],
+      rows: exportRows,
+      summary: [
+        { label: 'Expired', value: String(report?.expiredCount ?? 0) },
+        { label: 'Hari ini', value: String(report?.expiringTodayCount ?? 0) },
+        { label: '7 hari', value: String(report?.expiringThisWeekCount ?? 0) },
+        { label: 'Nilai at risk', value: formatCurrency(report?.totalAtRiskValue ?? 0) },
+      ],
+    }),
+    [exportRows, report?.expiredCount, report?.expiringThisWeekCount, report?.expiringTodayCount, report?.totalAtRiskValue],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -72,13 +96,25 @@ export function ExpiryReportView() {
         description="Pantau batch yang sudah lewat atau akan lewat masa expired."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => window.location.reload()} disabled={loading}>
+            <Button variant="outline" onClick={() => void window.location.reload()} disabled={loading}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }

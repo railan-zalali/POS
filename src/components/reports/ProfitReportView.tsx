@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Download, RefreshCw, TrendingUp } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, TrendingUp, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,7 +12,12 @@ import { MetricCard, SectionCard, SimpleTable } from './ReportWidgets'
 import { useReports, type ProfitReportData } from '@/hooks/useReports'
 import { formatCurrency } from '@/lib/utils/currency'
 import { formatDateShort, getCurrentMonthRange } from '@/lib/utils/date'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { toast } from 'sonner'
 
 export function ProfitReportView() {
@@ -65,13 +70,33 @@ export function ProfitReportView() {
     [report?.rows],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'laporan-laba-rugi.csv',
-      ['Tanggal', 'Invoice', 'Revenue', 'HPP', 'Laba Kotor', 'Margin %'],
-      exportRows,
-    )
-  }
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'laporan-laba-rugi',
+      sheetName: 'LabaRugi',
+      title: 'Laporan Laba Rugi',
+      subtitle: 'Analisis revenue, HPP, dan laba kotor per periode.',
+      dateRange: `${dateRange.from.toLocaleDateString('id-ID')} - ${dateRange.to.toLocaleDateString('id-ID')}`,
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Tanggal', 'Invoice', 'Revenue', 'HPP', 'Laba Kotor', 'Margin %'],
+      rows: exportRows,
+      summary: [
+        { label: 'Revenue', value: formatCurrency(report?.totalRevenue ?? 0) },
+        { label: 'HPP', value: formatCurrency(report?.totalCogs ?? 0) },
+        { label: 'Laba kotor', value: formatCurrency(report?.totalGrossProfit ?? 0) },
+        { label: 'Margin rata-rata', value: `${(report?.averageMarginPercent ?? 0).toFixed(1)}%` },
+      ],
+    }),
+    [dateRange.from, dateRange.to, exportRows, report?.averageMarginPercent, report?.totalCogs, report?.totalGrossProfit, report?.totalRevenue],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -84,9 +109,21 @@ export function ProfitReportView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }

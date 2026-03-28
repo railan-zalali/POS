@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { ReportFilters, DashboardKPI } from '@/types/app'
+import { getCurrentWeekRange } from '@/lib/utils/date'
 
 // ─── Report-specific return types ────────────────────────────────────────────
 
@@ -148,6 +149,24 @@ export interface BestsellersReportData {
   topProductByRevenue: BestsellersRow | null
 }
 
+export interface RecentTransactionRow {
+  id: string
+  invoiceNumber: string
+  transactionDate: string
+  customerName: string | null
+  cashierId: string
+  totalAmount: number
+  paymentMethod: string
+  status: string | null
+}
+
+export interface CategoryBreakdownRow {
+  categoryId: string
+  categoryName: string
+  amount: number
+  count: number
+}
+
 // ─── Per-report loading / error state ────────────────────────────────────────
 
 interface ReportState<T> {
@@ -188,6 +207,12 @@ export function useReports() {
   const [dashboardKPI, setDashboardKPI] = useState<ReportState<DashboardKPI>>(
     createInitialState()
   )
+  const [recentTransactions, setRecentTransactions] = useState<
+    ReportState<RecentTransactionRow[]>
+  >(createInitialState())
+  const [categoryBreakdown, setCategoryBreakdown] = useState<
+    ReportState<CategoryBreakdownRow[]>
+  >(createInitialState())
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -234,7 +259,39 @@ export function useReports() {
           throw new Error(fetchError.message)
         }
 
-        const rows = data ?? []
+        let rows = data ?? []
+
+        if (filters.productId || filters.categoryId) {
+          const txIds = rows.map((row) => row.id)
+          if (txIds.length > 0) {
+            let itemsQuery = supabase
+              .from('sales_transaction_items')
+              .select('transaction_id, product_id, products(category_id)')
+              .in('transaction_id', txIds)
+
+            if (filters.productId) {
+              itemsQuery = itemsQuery.eq('product_id', filters.productId)
+            }
+
+            const { data: itemRows, error: itemError } = await itemsQuery
+            if (itemError) {
+              throw new Error(itemError.message)
+            }
+
+            const matchedTxIds = new Set<string>()
+            for (const item of itemRows ?? []) {
+              const categoryId = (item.products as { category_id?: string | null } | null)?.category_id ?? null
+              if (filters.categoryId && categoryId !== filters.categoryId) {
+                continue
+              }
+              matchedTxIds.add(item.transaction_id)
+            }
+
+            rows = rows.filter((row) => matchedTxIds.has(row.id))
+          } else {
+            rows = []
+          }
+        }
 
         const reportRows: SalesReportRow[] = rows.map((r) => ({
           date: r.transaction_date,
@@ -977,6 +1034,7 @@ export function useReports() {
     try {
       const now = new Date()
       const todayStr = isoDate(now)
+      const weekRange = getCurrentWeekRange()
 
       // Start of current month
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -990,13 +1048,29 @@ export function useReports() {
       )
 
       // Run all queries in parallel
-      const [todayResult, monthResult, prevMonthResult, lowStockResult, receivablesResult] =
+      const [
+        todayResult,
+        weekResult,
+        monthResult,
+        prevMonthResult,
+        lowStockResult,
+        receivablesResult,
+        customersResult,
+      ] =
         await Promise.all([
           // Today's sales
           supabase
             .from('sales_transactions')
             .select('total_amount')
             .eq('transaction_date', todayStr)
+            .eq('status', 'completed'),
+
+          // This week's sales
+          supabase
+            .from('sales_transactions')
+            .select('total_amount')
+            .gte('transaction_date', isoDate(weekRange.from))
+            .lte('transaction_date', isoDate(weekRange.to))
             .eq('status', 'completed'),
 
           // This month's sales
@@ -1028,12 +1102,22 @@ export function useReports() {
             .select('outstanding_balance')
             .eq('is_active', true)
             .gt('outstanding_balance', 0),
+
+          supabase
+            .from('customers')
+            .select('id', { count: 'exact', head: true })
+            .eq('is_active', true),
         ])
 
       // Today
       const todayRows = todayResult.data ?? []
       const todaySales = todayRows.reduce((s, r) => s + r.total_amount, 0)
       const todayTransactions = todayRows.length
+
+      // This week
+      const weekRows = weekResult.data ?? []
+      const weekSales = weekRows.reduce((s, r) => s + r.total_amount, 0)
+      const weekTransactions = weekRows.length
 
       // This month
       const monthRows = monthResult.data ?? []
@@ -1064,11 +1148,16 @@ export function useReports() {
         0
       )
 
+      const totalCustomers = customersResult.count ?? 0
+
       const result: DashboardKPI = {
         todaySales,
         todayTransactions,
+        weekSales,
+        weekTransactions,
         monthSales,
         monthGrowthPercent,
+        totalCustomers,
         lowStockCount,
         totalReceivables,
       }
@@ -1083,6 +1172,137 @@ export function useReports() {
       throw err
     }
   }, [])
+
+  // â”€â”€ 9. Recent sales transactions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+  const fetchRecentTransactions = useCallback(
+    async (limit = 5): Promise<RecentTransactionRow[]> => {
+      const supabase = createClient()
+      setRecentTransactions((s) => ({ ...s, isLoading: true, error: null }))
+
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('sales_transactions')
+          .select('id, invoice_number, transaction_date, customer_name, cashier_id, total_amount, payment_method, status')
+          .neq('status', 'cancelled')
+          .order('transaction_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(limit)
+
+        if (fetchError) {
+          throw new Error(fetchError.message)
+        }
+
+        const rows =
+          (data ?? []).map((row) => ({
+            id: row.id,
+            invoiceNumber: row.invoice_number,
+            transactionDate: row.transaction_date,
+            customerName: row.customer_name,
+            cashierId: row.cashier_id,
+            totalAmount: row.total_amount ?? 0,
+            paymentMethod: row.payment_method,
+            status: row.status,
+          })) ?? []
+
+        setRecentTransactions({ data: rows, isLoading: false, error: null })
+        return rows
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal memuat transaksi terbaru'
+        console.error('[useReports] fetchRecentTransactions:', err)
+        setRecentTransactions((s) => ({ ...s, isLoading: false, error: msg }))
+        throw err
+      }
+    },
+    [],
+  )
+
+  // â”€â”€ 10. Sales by category â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+  const fetchSalesCategoryBreakdown = useCallback(
+    async (filters: ReportFilters): Promise<CategoryBreakdownRow[]> => {
+      const supabase = createClient()
+      setCategoryBreakdown((s) => ({ ...s, isLoading: true, error: null }))
+
+      try {
+        let txQuery = supabase
+          .from('sales_transactions')
+          .select('id')
+          .neq('status', 'cancelled')
+
+        if (filters.dateRange?.from) {
+          txQuery = txQuery.gte('transaction_date', isoDate(filters.dateRange.from))
+        }
+        if (filters.dateRange?.to) {
+          txQuery = txQuery.lte('transaction_date', isoDate(filters.dateRange.to))
+        }
+        if (filters.customerId) {
+          txQuery = txQuery.eq('customer_id', filters.customerId)
+        }
+        if (filters.cashierId) {
+          txQuery = txQuery.eq('cashier_id', filters.cashierId)
+        }
+
+        const { data: txData, error: txError } = await txQuery
+        if (txError) throw new Error(txError.message)
+
+        const txIds = (txData ?? []).map((row) => row.id)
+        if (txIds.length === 0) {
+          setCategoryBreakdown({ data: [], isLoading: false, error: null })
+          return []
+        }
+
+        const { data: itemRows, error: itemError } = await supabase
+          .from('sales_transaction_items')
+          .select(
+            `
+            transaction_id,
+            subtotal,
+            products (
+              category_id,
+              categories (
+                id,
+                name
+              )
+            )
+          `,
+          )
+          .in('transaction_id', txIds)
+
+        if (itemError) throw new Error(itemError.message)
+
+        const aggregate = new Map<string, CategoryBreakdownRow>()
+        for (const row of itemRows ?? []) {
+          const product = row.products as
+            | { category_id: string | null; categories: { id: string; name: string } | null }
+            | null
+          const categoryId = product?.category_id ?? 'uncategorized'
+          const categoryName = product?.categories?.name ?? 'Tanpa Kategori'
+          const current = aggregate.get(categoryId) ?? {
+            categoryId,
+            categoryName,
+            amount: 0,
+            count: 0,
+          }
+          current.amount += row.subtotal ?? 0
+          current.count += 1
+          aggregate.set(categoryId, current)
+        }
+
+        const rows = Array.from(aggregate.values()).sort((a, b) => b.amount - a.amount)
+        setCategoryBreakdown({ data: rows, isLoading: false, error: null })
+        return rows
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal memuat breakdown kategori'
+        console.error('[useReports] fetchSalesCategoryBreakdown:', err)
+        setCategoryBreakdown((s) => ({ ...s, isLoading: false, error: msg }))
+        throw err
+      }
+    },
+    [],
+  )
 
   // ── Return ─────────────────────────────────────────────────────────────────
 
@@ -1118,5 +1338,9 @@ export function useReports() {
     // Dashboard KPI
     dashboardKPI,
     fetchDashboardKPI,
+    recentTransactions,
+    fetchRecentTransactions,
+    categoryBreakdown,
+    fetchSalesCategoryBreakdown,
   }
 }

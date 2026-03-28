@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ClipboardCheck, Plus, Search, Save, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -58,6 +58,12 @@ export function StockOpnameWorkspace() {
   const [opnameDate, setOpnameDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<StockOpnameDraftItem[]>([])
+  const deferredSearch = useDeferredValue(search)
+  const dateFieldId = useId()
+  const categoryFieldId = useId()
+  const searchFieldId = useId()
+  const notesFieldId = useId()
+  const actualStockRefs = useRef<(HTMLInputElement | null)[]>([])
 
   const categoryOptions = useMemo(() => {
     const map = new Map<string, string>()
@@ -69,7 +75,7 @@ export function StockOpnameWorkspace() {
   }, [products])
 
   const visibleProducts = useMemo(() => {
-    const term = search.trim().toLowerCase()
+    const term = deferredSearch.trim().toLowerCase()
     return products.filter((product) => {
       if (product.is_active === false) return false
       if (scope !== 'all' && getCategoryId(product) !== scope) return false
@@ -79,7 +85,11 @@ export function StockOpnameWorkspace() {
         .toLowerCase()
         .includes(term)
     })
-  }, [products, scope, search])
+  }, [products, scope, deferredSearch])
+
+  useEffect(() => {
+    actualStockRefs.current = actualStockRefs.current.slice(0, items.length)
+  }, [items.length])
 
   const summary = useMemo(() => summarizeStockOpnameItems(items), [items])
 
@@ -91,6 +101,13 @@ export function StockOpnameWorkspace() {
 
     setItems(mapProductsToStockOpnameItems(visibleProducts))
     toast.success(`${visibleProducts.length} produk berhasil dimuat.`)
+  }
+
+  const focusStockInput = (index: number) => {
+    const nextInput = actualStockRefs.current[index]
+    if (!nextInput) return
+    nextInput.focus()
+    nextInput.select()
   }
 
   const handleSubmit = async () => {
@@ -154,13 +171,18 @@ export function StockOpnameWorkspace() {
           <CardContent className="space-y-4 pt-6">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
-                <Label>Tanggal opname</Label>
-                <Input type="date" value={opnameDate} onChange={(event) => setOpnameDate(event.target.value)} />
+                <Label htmlFor={dateFieldId}>Tanggal opname</Label>
+                <Input
+                  id={dateFieldId}
+                  type="date"
+                  value={opnameDate}
+                  onChange={(event) => setOpnameDate(event.target.value)}
+                />
               </div>
               <div className="space-y-2">
-                <Label>Kategori</Label>
+                <Label htmlFor={categoryFieldId}>Kategori</Label>
                 <Select value={scope} onValueChange={setScope}>
-                  <SelectTrigger>
+                  <SelectTrigger id={categoryFieldId}>
                     <SelectValue placeholder="Semua kategori" />
                   </SelectTrigger>
                   <SelectContent>
@@ -173,10 +195,11 @@ export function StockOpnameWorkspace() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Cari produk</Label>
+                <Label htmlFor={searchFieldId}>Cari produk</Label>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    id={searchFieldId}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Cari kode, nama, atau kategori..."
@@ -191,10 +214,10 @@ export function StockOpnameWorkspace() {
                 <Plus className="mr-2 h-4 w-4" />
                 Muat Produk
               </Button>
-              <Badge variant="secondary" className="rounded-full px-3 py-1">
+              <Badge variant="secondary" className="rounded-full px-3 py-1" aria-live="polite">
                 {visibleProducts.length} produk cocok
               </Badge>
-              <Badge variant="outline" className="rounded-full px-3 py-1">
+              <Badge variant="outline" className="rounded-full px-3 py-1" aria-live="polite">
                 {items.length} dimuat
               </Badge>
             </div>
@@ -207,8 +230,8 @@ export function StockOpnameWorkspace() {
                 action={{ label: 'Muat Produk', onClick: loadProducts }}
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-border">
-                <Table>
+              <div className="overflow-x-auto rounded-2xl border border-border">
+                <Table className="min-w-[780px]">
                   <TableHeader>
                     <TableRow className="bg-muted/40 hover:bg-muted/40">
                       <TableHead>Produk</TableHead>
@@ -219,7 +242,7 @@ export function StockOpnameWorkspace() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {items.map((item) => {
+                    {items.map((item, index) => {
                       const diff = Number(item.actualStock ?? 0) - Number(item.systemStock ?? 0)
                       return (
                         <TableRow key={item.productId} className={cn(diff > 0 && 'bg-emerald-50/40', diff < 0 && 'bg-red-50/40')}>
@@ -234,10 +257,27 @@ export function StockOpnameWorkspace() {
                           <TableCell>{Number(item.systemStock).toFixed(0)}</TableCell>
                           <TableCell>
                             <Input
+                              ref={(element) => {
+                                actualStockRefs.current[index] = element
+                              }}
+                              aria-label={`Stok aktual ${item.productName}`}
                               type="number"
                               step="0.001"
                               min={0}
+                              inputMode="decimal"
                               value={item.actualStock}
+                              onKeyDown={(event) => {
+                                if (event.key !== 'Enter' && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+                                  return
+                                }
+                                event.preventDefault()
+                                const direction = event.key === 'ArrowUp' ? -1 : 1
+                                const nextIndex = Math.min(
+                                  Math.max(index + direction, 0),
+                                  items.length - 1,
+                                )
+                                focusStockInput(nextIndex)
+                              }}
                               onChange={(event) =>
                                 setItems((current) =>
                                   changeItem(current, item.productId, {
@@ -254,6 +294,7 @@ export function StockOpnameWorkspace() {
                           </TableCell>
                           <TableCell>
                             <Input
+                              aria-label={`Catatan ${item.productName}`}
                               value={item.notes ?? ''}
                               onChange={(event) =>
                                 setItems((current) =>
@@ -314,8 +355,9 @@ export function StockOpnameWorkspace() {
               </div>
 
               <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 p-4">
-                <Label className="text-sm font-medium">Catatan umum</Label>
+                <Label htmlFor={notesFieldId} className="text-sm font-medium">Catatan umum</Label>
                 <Textarea
+                  id={notesFieldId}
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   placeholder="Catatan umum sesi opname"

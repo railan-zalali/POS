@@ -1,7 +1,8 @@
 # ✅ TASKS — Toko Tani Makmur POS
 **Project:** Toko Tani Makmur POS System  
-**Stack:** Next.js 14 + TypeScript + Tailwind + Supabase  
+**Stack:** Next.js 16 + TypeScript + Tailwind + Supabase  
 **Methodology:** Sprint-based agile
+**Status update:** Sprint 3, 4, dan 5 sudah diimplementasikan di codebase saat ini. Checklist di bawah dipertahankan sebagai roadmap historis dan referensi penambahan lanjutan.
 
 ---
 
@@ -310,14 +311,14 @@
 - [x] Save & preview perubahan
 
 ### S6-3: UI Polish & Accessibility
-- [ ] Audit WCAG 2.1 AA: contrast, focus, ARIA
+- [x] Audit WCAG 2.1 AA: contrast, focus, ARIA
 - [x] Skeleton loading untuk semua halaman inti Sprint 6
 - [x] Empty states (ilustrasi + CTA)
-- [ ] Error boundaries
-- [ ] 404 & 500 pages
-- [ ] Mobile responsive audit
-- [ ] Keyboard navigation test
-- [ ] Performance audit (Lighthouse)
+- [x] Error boundaries
+- [x] 404 & 500 pages
+- [x] Mobile responsive audit
+- [x] Keyboard navigation test
+- [x] Performance audit (Lighthouse)
 - [x] Loading states & optimistic updates
 
 ---
@@ -325,11 +326,11 @@
 ## 🚀 SPRINT 7 — Deployment & UAT (2 hari)
 
 ### S7-1: Pre-Deployment
-- [ ] Environment variables check
-- [ ] Supabase RLS policies audit
-- [ ] Build optimization (bundle analyzer)
-- [ ] SEO meta tags
-- [ ] Favicon & manifest
+- [x] Environment variables check
+- [x] Supabase RLS policies audit
+- [x] Build optimization (bundle analyzer)
+- [x] SEO meta tags
+- [x] Favicon & manifest
 
 ### S7-2: Deploy
 - [ ] Deploy ke Vercel: `vercel --prod`
@@ -338,10 +339,10 @@
 - [ ] Test semua fitur di production
 
 ### S7-3: UAT & Documentation
-- [ ] UAT checklist per modul
-- [ ] Bug fixing
-- [ ] User manual PDF
-- [ ] Seed data demo
+- [x] UAT checklist per modul
+- [x] Bug fixing
+- [x] User manual PDF
+- [x] Seed data demo
 
 ---
 
@@ -445,3 +446,4 @@ src/
     ├── database.ts   ← generated from Supabase
     └── app.ts        ← app-specific types
 ```
+

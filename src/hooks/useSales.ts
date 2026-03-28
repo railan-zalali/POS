@@ -208,7 +208,78 @@ export function useSales() {
       setError(null);
 
       try {
-        // ── 1. Generate invoice number ──────────────────────────────────────
+        // Prefer atomic RPC when available; fall back to client-side writes for older schemas.
+        const atomicPayload = {
+          p_customer_id: payload.customerId ?? null,
+          p_customer_name: payload.customerName ?? null,
+          p_items: payload.items.map((item) => ({
+            product_id: item.productId,
+            product_name: item.productName,
+            product_code: item.productCode ?? null,
+            unit_id: item.unitId,
+            unit_name: item.unitName,
+            quantity: item.quantity,
+            base_quantity: item.baseQuantity ?? null,
+            unit_price: item.unitPrice,
+            discount_percent: item.discountPercent,
+            discount_amount: item.discountAmount,
+            purchase_price: item.purchasePrice,
+            subtotal: item.subtotal,
+            batch_allocations: item.batchAllocations.map((alloc) => ({
+              batch_id: alloc.batchId,
+              quantity_taken: alloc.quantityTaken,
+            })),
+          })),
+          p_subtotal: payload.subtotal,
+          p_discount_amount: payload.discountTotal,
+          p_tax_amount: payload.taxAmount,
+          p_total_amount: payload.grandTotal,
+          p_payment_method: payload.paymentMethod,
+          p_amount_paid: payload.amountPaid ?? payload.grandTotal,
+          p_change_amount: payload.changeAmount ?? 0,
+          p_payment_reference: payload.paymentReference ?? null,
+          p_payment_proof_url: payload.paymentProofUrl ?? null,
+          p_dp_amount: payload.dpAmount ?? null,
+          p_credit_amount:
+            payload.paymentMethod === "credit"
+              ? (payload.creditAmount ?? payload.grandTotal)
+              : null,
+          p_split_payments:
+            payload.paymentMethod === "split"
+              ? payload.splitPayments?.map((sp) => ({
+                  payment_method: sp.method,
+                  amount: sp.amount,
+                  reference: sp.reference ?? null,
+                  proof_url: sp.proofUrl ?? null,
+                })) ?? []
+              : [],
+          p_cashier_id: payload.cashierId,
+          p_notes: payload.notes ?? null,
+        };
+
+        const { data: atomicData, error: atomicError } = await supabase.rpc(
+          "create_sale_atomic" as never,
+          atomicPayload as never,
+        );
+
+        if (!atomicError && atomicData) {
+          const result = Array.isArray(atomicData) ? atomicData[0] : atomicData;
+          await fetchSales();
+          return {
+            id: (result as { id: string; invoice_number: string }).id,
+            invoiceNumber: (result as { id: string; invoice_number: string })
+              .invoice_number,
+          };
+        }
+
+        if (atomicError) {
+          console.warn(
+            "[useSales] createSale atomic RPC unavailable, falling back:",
+            atomicError.message,
+          );
+        }
+
+
         const { data: invoiceNumber, error: invoiceError } = await supabase.rpc(
           "get_next_invoice_number",
           { p_prefix: "INV", p_length: 6 },

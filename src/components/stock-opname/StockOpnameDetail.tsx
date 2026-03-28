@@ -200,7 +200,7 @@ export function StockOpnameDetail() {
           </CardHeader>
           <CardContent className="pt-6">
             <div className="overflow-hidden rounded-2xl border border-border">
-              <Table>
+              <Table className="min-w-[720px]">
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableHead>Produk</TableHead>

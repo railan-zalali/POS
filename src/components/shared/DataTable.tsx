@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -68,6 +68,7 @@ export function DataTable<TData, TValue>({
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [globalFilter, setGlobalFilter] = useState('')
+  const deferredGlobalFilter = useDeferredValue(globalFilter)
 
   // TanStack Table returns functions that the React Hooks linter flags as incompatible.
   // This table instance is intentionally created per render to keep the data grid reactive.
@@ -85,7 +86,7 @@ export function DataTable<TData, TValue>({
     state: {
       sorting,
       columnFilters,
-      globalFilter,
+      globalFilter: deferredGlobalFilter,
     },
     initialState: {
       pagination: {
@@ -119,7 +120,7 @@ export function DataTable<TData, TValue>({
     <div className={cn('space-y-4', className)}>
       {/* Search bar */}
       {showSearch && (
-        <div className="relative w-full max-w-sm">
+        <div className="relative w-full max-w-full sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <Input
             placeholder={searchPlaceholder}
@@ -144,13 +145,25 @@ export function DataTable<TData, TValue>({
                     const sortDir = header.column.getIsSorted()
 
                     return (
-                      <TableHead key={header.id} className="whitespace-nowrap">
+                      <TableHead
+                        key={header.id}
+                        scope="col"
+                        aria-sort={
+                          sortDir === 'asc'
+                            ? 'ascending'
+                            : sortDir === 'desc'
+                              ? 'descending'
+                              : 'none'
+                        }
+                        className="whitespace-nowrap"
+                      >
                         {header.isPlaceholder ? null : (
-                          <div
+                          <button
+                            type="button"
                             className={cn(
-                              'flex items-center gap-1',
+                              'flex items-center gap-1 rounded-md px-1 py-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                               canSort &&
-                                'cursor-pointer select-none hover:text-foreground transition-colors'
+                                'cursor-pointer select-none hover:text-foreground'
                             )}
                             onClick={
                               canSort
@@ -174,7 +187,7 @@ export function DataTable<TData, TValue>({
                                 )}
                               </span>
                             )}
-                          </div>
+                          </button>
                         )}
                       </TableHead>
                     )
@@ -202,12 +215,21 @@ export function DataTable<TData, TValue>({
                   <TableRow
                     key={row.id}
                     data-state={row.getIsSelected() ? 'selected' : undefined}
-                    onClick={
-                      onRowClick ? () => onRowClick(row.original) : undefined
+                    tabIndex={onRowClick ? 0 : undefined}
+                    role={onRowClick ? 'button' : undefined}
+                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return
+                            event.preventDefault()
+                            onRowClick(row.original)
+                          }
+                        : undefined
                     }
                     className={cn(
                       onRowClick &&
-                        'cursor-pointer hover:bg-primary/5 transition-colors'
+                        'cursor-pointer hover:bg-primary/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
                     )}
                   >
                     {row.getVisibleCells().map((cell) => (

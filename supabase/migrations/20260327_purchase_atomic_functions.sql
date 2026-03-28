@@ -519,6 +519,5 @@ GRANT EXECUTE ON FUNCTION create_grn_atomic(
   DATE,
   NUMERIC,
   TEXT,
-  UUID,
   TEXT[]
 ) TO authenticated;

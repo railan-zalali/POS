@@ -1,7 +1,7 @@
 # 🌿 Toko Tani Makmur — POS System
 
 > Point of Sale modern untuk toko pertanian: pupuk, obat-obatan, benih, dan peralatan berkebun.  
-> Built with **Next.js 14** + **Supabase** + **Tailwind CSS**
+> Built with **Next.js 16** + **Supabase** + **Tailwind CSS**
 
 ---
 
@@ -38,13 +38,14 @@ npx shadcn@latest add button input select dialog table form card badge tabs draw
 1. Buat project baru di [supabase.com](https://supabase.com)
 2. Pergi ke **SQL Editor** → New Query
 3. Copy-paste isi file `DATABASE_SCHEMA.sql` → Run
-4. Buat Storage buckets di **Storage** tab:
+4. Jalankan seluruh migration di `supabase/migrations/` setelah schema dasar untuk memastikan RPC atomic ikut terpasang
+5. Buat Storage buckets di **Storage** tab:
    - `product-images` (Public)
    - `grn-proofs` (Private)
    - `receipts` (Private)
    - `imports` (Private)
    - `store-assets` (Public)
-5. Copy project URL dan anon key dari **Settings > API**
+6. Copy project URL dan anon key dari **Settings > API**
 
 ### 3. Environment Variables
 
@@ -56,6 +57,7 @@ Edit `.env.local`:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGci...
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 SUPABASE_SERVICE_ROLE_KEY=eyJhbGci...
 ```
 
@@ -85,9 +87,30 @@ Set environment variables yang sama di Vercel Dashboard.
 | `PRD.md` | Product Requirements Document lengkap |
 | `DATABASE_SCHEMA.sql` | Schema database Supabase |
 | `TASKS.md` | Sprint & task breakdown |
+| `.env.example` | Template environment variables |
+| `docs/DEPLOYMENT_CHECKLIST.md` | Checklist deploy, env, bucket, smoke test |
+| `docs/RLS_AUDIT.md` | Hasil audit RLS schema saat ini |
+| `docs/UAT_CHECKLIST.md` | Checklist UAT dan strategi seed demo |
+| `docs/LIGHTHOUSE_AUDIT.md` | Cara menjalankan audit Lighthouse |
+| `docs/USER_MANUAL.md` | Manual operator versi markdown |
+| `docs/USER_MANUAL.pdf` | Manual operator siap dibagikan |
 | `TRAE_PROMPTS.md` | Prompt-prompt untuk TRAE.AI |
 | `PROJECT_STRUCTURE.md` | Struktur folder & dependencies |
 | `.trae.json` | Konfigurasi tasks untuk TRAE.AI |
+
+---
+
+---
+
+## Deployment Readiness
+
+- Jalankan `npm run lint` dan `npm run build` sebelum deploy.
+- Jalankan `npm run analyze` untuk bundle analyzer.
+- Jalankan `npm run audit:lighthouse` lalu review `docs/lighthouse/SUMMARY.md`.
+- Pastikan bucket Supabase `receipts` tersedia untuk bukti transfer POS.
+- Jika memakai database baru, jalankan `DATABASE_SCHEMA.sql` lalu migration atomic agar RPC tersedia.
+- RPC penting: `create_purchase_order_atomic`, `update_purchase_order_draft_atomic`, `create_grn_atomic`, `create_sale_atomic`.
+- Gunakan `docs/DEPLOYMENT_CHECKLIST.md` sebagai urutan deploy dan smoke test.
 
 ---
 
@@ -113,7 +136,7 @@ Set environment variables yang sama di Vercel Dashboard.
 ## 🏗️ Arsitektur
 
 ```
-Browser (Next.js 14)
+Browser (Next.js 16)
     │
     ├── Server Components → Supabase Server Client (SSR)
     │                           │

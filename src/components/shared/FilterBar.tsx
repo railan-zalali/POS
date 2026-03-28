@@ -46,7 +46,6 @@ export function FilterBar({
   actions,
   className,
 }: FilterBarProps) {
-  // Determine whether any filter is currently active
   const hasActiveSearch = Boolean(search?.value && search.value.length > 0)
   const hasActiveFilters = filters?.some(
     (f) => f.value !== '' && f.value !== 'all',
@@ -54,10 +53,9 @@ export function FilterBar({
   const isFiltering = hasActiveSearch || hasActiveFilters
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-3', className)}>
-      {/* ── Search input ── */}
+    <div className={cn('flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center', className)}>
       {search && (
-        <div className="relative min-w-[180px] flex-1 max-w-xs">
+        <div className="relative w-full min-w-0 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
@@ -69,7 +67,6 @@ export function FilterBar({
         </div>
       )}
 
-      {/* ── Select filters ── */}
       {filters?.map((filter) => (
         <Select
           key={filter.key}
@@ -78,12 +75,11 @@ export function FilterBar({
             filter.onChange(selected === 'all' ? '' : selected)
           }
         >
-          <SelectTrigger className="w-[160px] shrink-0">
+          <SelectTrigger className="w-full shrink-0 sm:w-[160px]">
             <SelectValue placeholder={`Semua ${filter.label}`} />
           </SelectTrigger>
 
           <SelectContent>
-            {/* "All" sentinel option */}
             <SelectItem value="all">Semua {filter.label}</SelectItem>
 
             {filter.options.map((opt) => (
@@ -95,7 +91,6 @@ export function FilterBar({
         </Select>
       ))}
 
-      {/* ── Reset button — only rendered when something is active ── */}
       {isFiltering && onClear && (
         <Button
           type="button"
@@ -109,9 +104,8 @@ export function FilterBar({
         </Button>
       )}
 
-      {/* ── Actions slot (export, tambah, dll) — pushed to the right ── */}
       {actions && (
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">{actions}</div>
       )}
     </div>
   )

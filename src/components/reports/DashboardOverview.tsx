@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   CreditCard,
@@ -29,7 +28,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState, KPISkeleton, PageHeader } from '@/components/shared'
 import { SectionCard, MetricCard, SimpleTable } from './ReportWidgets'
-import { useReports, type SalesReportData, type BestsellersReportData, type StockReportData, type ExpiryReportData } from '@/hooks/useReports'
+import {
+  useReports,
+  type SalesReportData,
+  type BestsellersReportData,
+  type StockReportData,
+  type ExpiryReportData,
+  type CategoryBreakdownRow,
+  type RecentTransactionRow,
+} from '@/hooks/useReports'
 import type { DashboardKPI } from '@/types/app'
 import { formatCurrency } from '@/lib/utils/currency'
 import { formatDateShort } from '@/lib/utils/date'
@@ -44,10 +51,20 @@ interface DashboardPayload {
   bestsellers: BestsellersReportData
   stock: StockReportData
   expiry: ExpiryReportData
+  categoryBreakdown: CategoryBreakdownRow[]
+  recentTransactions: RecentTransactionRow[]
 }
 
 export function DashboardOverview() {
-  const { fetchDashboardKPI, fetchSalesReport, fetchBestsellersReport, fetchStockReport, fetchExpiryReport } = useReports()
+  const {
+    fetchDashboardKPI,
+    fetchSalesReport,
+    fetchBestsellersReport,
+    fetchStockReport,
+    fetchExpiryReport,
+    fetchSalesCategoryBreakdown,
+    fetchRecentTransactions,
+  } = useReports()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<DashboardPayload | null>(null)
@@ -58,15 +75,17 @@ export function DashboardOverview() {
       setError(null)
 
       try {
-        const [kpi, sales, bestsellers, stock, expiry] = await Promise.all([
+        const [kpi, sales, bestsellers, stock, expiry, categoryBreakdown, recentTransactions] = await Promise.all([
           fetchDashboardKPI(),
           fetchSalesReport({ dateRange: getCurrentMonthRange() }),
           fetchBestsellersReport({ dateRange: getCurrentMonthRange() }),
           fetchStockReport(),
           fetchExpiryReport(30),
+          fetchSalesCategoryBreakdown({ dateRange: getCurrentMonthRange() }),
+          fetchRecentTransactions(5),
         ])
 
-        setData({ kpi, sales, bestsellers, stock, expiry })
+        setData({ kpi, sales, bestsellers, stock, expiry, categoryBreakdown, recentTransactions })
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Gagal memuat dashboard'
         setError(message)
@@ -77,7 +96,7 @@ export function DashboardOverview() {
     }
 
     void run()
-  }, [fetchBestsellersReport, fetchDashboardKPI, fetchExpiryReport, fetchSalesReport, fetchStockReport])
+  }, [fetchBestsellersReport, fetchDashboardKPI, fetchExpiryReport, fetchRecentTransactions, fetchSalesCategoryBreakdown, fetchSalesReport, fetchStockReport])
 
   if (loading) {
     return (
@@ -113,10 +132,10 @@ export function DashboardOverview() {
     )
   }
 
-  const paymentChart = Object.entries(data.sales.byPaymentMethod).map(([name, value]) => ({
-    name,
-    value: value.amount,
-    count: value.count,
+  const categoryChart = data.categoryBreakdown.map((row) => ({
+    name: row.categoryName,
+    value: row.amount,
+    count: row.count,
   }))
 
   const salesChart = data.sales.byDate.map((row) => ({
@@ -166,21 +185,21 @@ export function DashboardOverview() {
           icon={<BarChart3 className="h-4 w-4 text-primary" />}
         />
         <MetricCard
+          label="Penjualan minggu ini"
+          value={formatCurrency(data.kpi.weekSales)}
+          description={`${data.kpi.weekTransactions} transaksi minggu ini`}
+          icon={<ArrowUpRight className="h-4 w-4 text-primary" />}
+        />
+        <MetricCard
           label="Penjualan bulan ini"
           value={formatCurrency(data.kpi.monthSales)}
           description={`${data.kpi.monthGrowthPercent >= 0 ? '+' : ''}${data.kpi.monthGrowthPercent.toFixed(1)}% vs bulan lalu`}
           icon={<ArrowUpRight className="h-4 w-4 text-primary" />}
         />
         <MetricCard
-          label="Stok rendah"
-          value={String(data.kpi.lowStockCount)}
-          description="Produk perlu restock segera"
-          icon={<AlertTriangle className="h-4 w-4 text-amber-600" />}
-        />
-        <MetricCard
-          label="Piutang aktif"
-          value={formatCurrency(data.kpi.totalReceivables)}
-          description="Saldo piutang pelanggan saat ini"
+          label="Total pelanggan"
+          value={String(data.kpi.totalCustomers)}
+          description="Pelanggan aktif terdaftar"
           icon={<CreditCard className="h-4 w-4 text-primary" />}
         />
       </div>
@@ -211,26 +230,26 @@ export function DashboardOverview() {
           </div>
         </SectionCard>
 
-        <SectionCard title="Metode Pembayaran" description="Komposisi nilai transaksi per metode bayar.">
+        <SectionCard title="Kategori Penjualan" description="Komposisi nilai transaksi per kategori produk.">
           <div className="h-[320px]">
-            {paymentChart.length === 0 ? (
+            {categoryChart.length === 0 ? (
               <EmptyState
                 icon={CreditCard}
                 title="Belum ada transaksi"
-                description="Metode pembayaran akan muncul setelah ada transaksi."
+                description="Kategori produk akan muncul setelah ada transaksi."
               />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={paymentChart}
+                    data={categoryChart}
                     dataKey="value"
                     nameKey="name"
                     innerRadius={60}
                     outerRadius={100}
                     paddingAngle={3}
                   >
-                    {paymentChart.map((entry, index) => (
+                    {categoryChart.map((entry, index) => (
                       <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
@@ -367,6 +386,29 @@ export function DashboardOverview() {
           </div>
         </SectionCard>
       </div>
+
+      <SectionCard
+        title="Transaksi Terbaru"
+        description="Lima transaksi selesai paling baru."
+      >
+        <SimpleTable
+          headers={['Invoice', 'Tanggal', 'Pelanggan', 'Total']}
+          rows={data.recentTransactions.map((row) => [
+            <Link
+              key={`${row.id}-invoice`}
+              href={`/sales/${row.id}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {row.invoiceNumber}
+            </Link>,
+            formatDateShort(row.transactionDate),
+            row.customerName ?? 'Walk-in customer',
+            formatCurrency(row.totalAmount),
+          ])}
+          emptyTitle="Belum ada transaksi"
+          emptyDescription="Transaksi terbaru akan muncul setelah ada penjualan."
+        />
+      </SectionCard>
     </div>
   )
 }

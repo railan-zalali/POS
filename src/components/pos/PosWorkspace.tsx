@@ -212,10 +212,22 @@ export function PosWorkspace() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMode>("cash")
   const [cashReceived, setCashReceived] = useState("")
   const [transferReference, setTransferReference] = useState("")
+  const [transferProofUrl, setTransferProofUrl] = useState("")
+  const [transferProofFileName, setTransferProofFileName] = useState("")
+  const [transferProofUploading, setTransferProofUploading] = useState(false)
   const [creditAmount, setCreditAmount] = useState("")
   const [splitRows, setSplitRows] = useState<SplitRow[]>(() => defaultSplitRows())
   const [draftName, setDraftName] = useState("")
   const [customerSearch, setCustomerSearch] = useState("")
+  const [customerHistory, setCustomerHistory] = useState<Array<{
+    id: string
+    invoice_number: string
+    transaction_date: string
+    total_amount: number
+    status?: string | null
+  }>>([])
+  const [customerHistoryLoading, setCustomerHistoryLoading] = useState(false)
+  const [selectedHistoryTransactionId, setSelectedHistoryTransactionId] = useState<string | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const handleCheckoutRef = useRef<() => Promise<void>>(() => Promise.resolve())
@@ -229,6 +241,11 @@ export function PosWorkspace() {
   const grandTotal = cart.getTotal(settings.taxRate, settings.taxEnabled)
   const itemCount = cart.getItemCount()
   const cashReceivedDisplay = paymentMethod === "cash" && !cashReceived ? String(grandTotal) : cashReceived
+  const splitHasTransfer = useMemo(
+    () => splitRows.some((row) => row.method === "transfer" && (Number(row.amount) || 0) > 0),
+    [splitRows],
+  )
+  void splitHasTransfer
   const activeProducts = products.activeProducts
   const activeCustomers = customers.activeCustomers
   const itemProductMap = useMemo(
@@ -239,6 +256,36 @@ export function PosWorkspace() {
     () => activeCustomers.find((customer) => customer.id === cart.customerId) ?? null,
     [activeCustomers, cart.customerId],
   )
+  useEffect(() => {
+    const loadCustomerHistory = async () => {
+      if (!cart.customerId) {
+        setCustomerHistory([])
+        setSelectedHistoryTransactionId(null)
+        return
+      }
+
+      setCustomerHistoryLoading(true)
+      try {
+        const rows = await customers.getCustomerTransactions(cart.customerId)
+        setCustomerHistory(
+          rows.slice(0, 5).map((row) => ({
+            id: row.id,
+            invoice_number: row.invoice_number,
+            transaction_date: row.transaction_date,
+            total_amount: row.total_amount ?? 0,
+            status: row.status,
+          })),
+        )
+      } catch (error) {
+        console.error('[PosWorkspace] loadCustomerHistory:', error)
+        setCustomerHistory([])
+      } finally {
+        setCustomerHistoryLoading(false)
+      }
+    }
+
+    void loadCustomerHistory()
+  }, [cart.customerId, customers])
   const categories = useMemo(() => {
     const map = new Map<string, { id: string; name: string; count: number }>()
     for (const product of activeProducts) {
@@ -328,6 +375,104 @@ export function PosWorkspace() {
     [cart],
   )
 
+  const handleReuseTransaction = useCallback(
+    async (transactionId: string) => {
+      setSelectedHistoryTransactionId(transactionId)
+      try {
+        const sale = await sales.getSale(transactionId)
+        if (!sale) {
+          toast.error("Detail transaksi tidak ditemukan")
+          return
+        }
+
+        for (const item of sale.sales_transaction_items) {
+          const quantity = Number(item.quantity ?? 0)
+          const product = itemProductMap.get(item.product_id)
+          const unit = product?.product_units.find((row) => row.unit_id === item.unit_id) ?? null
+          const unitFactor = unit ? getUnitFactor(unit) : 1
+          cart.addItem({
+            productId: item.product_id,
+            productCode: item.product_code ?? "",
+            productName: item.product_name ?? "Produk",
+            unitId: item.unit_id ?? "",
+            unitName: unit?.units?.name ?? item.unit_name ?? "Unit",
+            quantity,
+            baseQuantity: quantity * unitFactor,
+            unitFactor,
+            unitPrice: Number(item.unit_price ?? 0),
+            discountPercent: Number(item.discount_percent ?? 0),
+            discountAmount: Number(item.discount_amount ?? 0),
+            subtotal: Number(item.subtotal ?? 0),
+            purchasePrice: Number(item.purchase_price ?? 0),
+          })
+        }
+
+        toast.success("Item transaksi lama ditambahkan ke keranjang")
+      } catch (error) {
+        console.error("[PosWorkspace] handleReuseTransaction:", error)
+        toast.error("Gagal memuat transaksi lama")
+      } finally {
+        setSelectedHistoryTransactionId(null)
+      }
+    },
+    [cart, itemProductMap, sales],
+  )
+
+  const handleTransferProofChange = useCallback(
+    async (file: File | null) => {
+      if (!file) {
+        setTransferProofUrl("")
+        setTransferProofFileName("")
+        return
+      }
+
+      if (!profile?.id) {
+        toast.error("Profil kasir belum siap")
+        return
+      }
+
+      if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+        toast.error("Bukti transfer harus berupa gambar atau PDF")
+        return
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Ukuran bukti transfer maksimal 5MB")
+        return
+      }
+
+      setTransferProofUploading(true)
+      setTransferProofFileName(file.name)
+
+      try {
+        const supabase = createClient()
+        const ext = file.name.split(".").pop() ?? "dat"
+        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+        const path = `${profile.id}/sales/transfer/${fileName}`
+
+        const { error } = await supabase.storage.from("receipts").upload(path, file, {
+          upsert: false,
+        })
+
+        if (error) {
+          throw new Error(error.message)
+        }
+
+        setTransferProofUrl(path)
+        toast.success("Bukti transfer berhasil diunggah")
+      } catch (error) {
+        console.error("[PosWorkspace] upload transfer proof:", error)
+        const message = error instanceof Error ? error.message : "Gagal mengunggah bukti transfer"
+        toast.error(message)
+        setTransferProofUrl("")
+        setTransferProofFileName("")
+      } finally {
+        setTransferProofUploading(false)
+      }
+    },
+    [profile?.id],
+  )
+
   const handleSaveDraft = useCallback(() => {
     if (items.length === 0) {
       toast.error("Keranjang masih kosong")
@@ -342,6 +487,9 @@ export function PosWorkspace() {
     cart.clearCart()
     setCashReceived("")
     setTransferReference("")
+    setTransferProofUrl("")
+    setTransferProofFileName("")
+    setTransferProofUploading(false)
     setCreditAmount("")
     setSplitRows(defaultSplitRows())
     setDraftName("")
@@ -476,8 +624,16 @@ export function PosWorkspace() {
       toast.error("Uang tunai belum mencukupi")
       return
     }
+    if ((paymentMethod === "transfer" || (paymentMethod === "split" && splitHasTransfer)) && transferProofUploading) {
+      toast.error("Bukti transfer sedang diunggah, mohon tunggu")
+      return
+    }
     if (paymentMethod === "transfer" && !transferReference.trim()) {
       toast.error("Referensi transfer wajib diisi")
+      return
+    }
+    if (paymentMethod === "transfer" && !transferProofUrl.trim()) {
+      toast.error("Bukti transfer wajib diunggah")
       return
     }
     if (paymentMethod === "credit") {
@@ -492,12 +648,25 @@ export function PosWorkspace() {
     }
     if (paymentMethod === "split") {
       const totalSplit = splitRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+      const hasPositive = splitRows.some((row) => (Number(row.amount) || 0) > 0)
+      if (!hasPositive) {
+        toast.error("Minimal 1 baris split payment harus diisi")
+        return
+      }
+      if (splitRows.some((row) => (Number(row.amount) || 0) < 0)) {
+        toast.error("Nominal split payment tidak boleh negatif")
+        return
+      }
       if (Math.abs(totalSplit - grandTotal) > 0.01) {
         toast.error("Total split payment harus sama dengan grand total")
         return
       }
       if (splitRows.some((row) => row.method === "transfer" && row.amount && !row.reference.trim())) {
         toast.error("Referensi transfer pada split payment wajib diisi")
+        return
+      }
+      if (splitHasTransfer && !transferProofUrl.trim()) {
+        toast.error("Bukti transfer wajib diunggah untuk split transfer")
         return
       }
     }
@@ -514,6 +683,10 @@ export function PosWorkspace() {
       amountPaid,
       changeAmount,
       paymentReference: paymentMethod === "transfer" ? transferReference.trim() : undefined,
+      paymentProofUrl:
+        paymentMethod === "transfer" || (paymentMethod === "split" && splitHasTransfer)
+          ? transferProofUrl || undefined
+          : undefined,
       dpAmount: paymentMethod === "credit" ? 0 : undefined,
       creditAmount: paymentMethod === "credit" ? Number(creditAmount) || grandTotal : undefined,
       splitPayments:
@@ -524,6 +697,7 @@ export function PosWorkspace() {
                 method: row.method,
                 amount: Number(row.amount),
                 reference: row.reference.trim() || undefined,
+                proofUrl: row.method === "transfer" ? transferProofUrl || undefined : undefined,
               }))
           : undefined,
       cashierId: profile.id,
@@ -563,6 +737,9 @@ export function PosWorkspace() {
     cart.clearCart()
     setCashReceived("")
     setTransferReference("")
+    setTransferProofUrl("")
+    setTransferProofFileName("")
+    setTransferProofUploading(false)
     setCreditAmount("")
     setSplitRows(defaultSplitRows())
     setDraftName("")
@@ -592,6 +769,9 @@ export function PosWorkspace() {
     subtotal,
     taxAmount,
     transferReference,
+    transferProofUrl,
+    transferProofUploading,
+    splitHasTransfer,
     creditAmount,
   ])
 
@@ -1024,8 +1204,53 @@ export function PosWorkspace() {
               </div>
             </div>
 
+            <div className="mt-4 space-y-3 rounded-2xl border border-border bg-muted/20 p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold">Riwayat pembelian pelanggan</p>
+                  <p className="text-xs text-muted-foreground">5 transaksi terakhir untuk dipakai ulang.</p>
+                </div>
+                {customerHistoryLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              </div>
+              {customerHistory.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {cart.customerId ? "Belum ada transaksi sebelumnya." : "Pilih pelanggan untuk melihat riwayat."}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {customerHistory.map((transaction) => (
+                    <div
+                      key={transaction.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{transaction.invoice_number}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDateTime(transaction.transaction_date)} • {formatCurrency(transaction.total_amount)}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleReuseTransaction(transaction.id)}
+                        disabled={selectedHistoryTransactionId === transaction.id}
+                      >
+                        {selectedHistoryTransactionId === transaction.id ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <ArrowRight className="mr-2 h-4 w-4" />
+                        )}
+                        Tambah ke keranjang
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <Tabs value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as PaymentMode)}>
-              <TabsList className="grid grid-cols-4">
+            <TabsList className="grid grid-cols-2 sm:grid-cols-4">
                 <TabsTrigger value="cash">Cash</TabsTrigger>
                 <TabsTrigger value="transfer">Transfer</TabsTrigger>
                 <TabsTrigger value="credit">Kredit</TabsTrigger>
@@ -1062,6 +1287,38 @@ export function PosWorkspace() {
                     placeholder="No. referensi / rekening"
                   />
                 </div>
+                <div className="space-y-2">
+                  <Label>Bukti transfer</Label>
+                  <Input
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={(e) => {
+                      void handleTransferProofChange(e.target.files?.[0] ?? null)
+                      e.target.value = ""
+                    }}
+                    disabled={transferProofUploading}
+                  />
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="truncate">
+                      {transferProofFileName
+                        ? transferProofUploading
+                          ? "Mengunggah bukti..."
+                          : `File: ${transferProofFileName}`
+                        : "Wajib untuk pembayaran transfer"}
+                    </span>
+                    {transferProofFileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleTransferProofChange(null)}
+                        disabled={transferProofUploading}
+                      >
+                        Hapus
+                      </Button>
+                    )}
+                  </div>
+                </div>
               </TabsContent>
 
               <TabsContent value="credit" className="space-y-3">
@@ -1085,7 +1342,7 @@ export function PosWorkspace() {
               <TabsContent value="split" className="space-y-3">
                 <div className="space-y-2">
                   {splitRows.map((row) => (
-                    <div key={row.id} className="grid grid-cols-[110px_1fr_1fr_auto] gap-2">
+                    <div key={row.id} className="grid gap-2 md:grid-cols-[110px_1fr_1fr_auto]">
                       <Select
                         value={row.method}
                         onValueChange={(value) =>
@@ -1165,6 +1422,41 @@ export function PosWorkspace() {
                     <span>{formatCurrency(splitRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0))}</span>
                   </div>
                 </div>
+
+                {(splitHasTransfer || transferProofFileName) && (
+                  <div className="space-y-2">
+                    <Label>Bukti transfer</Label>
+                    <Input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => {
+                        void handleTransferProofChange(e.target.files?.[0] ?? null)
+                        e.target.value = ""
+                      }}
+                      disabled={transferProofUploading}
+                    />
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span className="truncate">
+                        {transferProofFileName
+                          ? transferProofUploading
+                            ? "Mengunggah bukti..."
+                            : `File: ${transferProofFileName}`
+                          : "Wajib untuk split transfer"}
+                      </span>
+                      {transferProofFileName && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleTransferProofChange(null)}
+                          disabled={transferProofUploading}
+                        >
+                          Hapus
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
 
@@ -1245,6 +1537,9 @@ export function PosWorkspace() {
                               setPaymentMethod("cash")
                               setCashReceived("")
                               setTransferReference("")
+                              setTransferProofUrl("")
+                              setTransferProofFileName("")
+                              setTransferProofUploading(false)
                               setCreditAmount("")
                               setSplitRows(defaultSplitRows())
                               toast.success("Draft dimuat")

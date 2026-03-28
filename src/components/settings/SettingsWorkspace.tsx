@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useState } from 'react'
 import {
   FileDigit,
   Package2,
@@ -36,16 +36,20 @@ function Field({
   description,
 }: {
   label: string
-  children: React.ReactNode
+  children: React.ReactElement<{ id?: string }>
   description?: string
 }) {
+  const fieldId = useId()
+  const inputId = children.props.id ?? fieldId
+  const control = isValidElement(children) ? cloneElement(children, { id: inputId }) : children
+
   return (
     <div className="space-y-2">
       <div className="space-y-1">
-        <Label className="text-sm font-medium">{label}</Label>
+        <Label htmlFor={inputId} className="text-sm font-medium">{label}</Label>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>
-      {children}
+      {control}
     </div>
   )
 }
@@ -254,7 +258,7 @@ export function SettingsWorkspace() {
           </CardHeader>
           <CardContent className="pt-6">
             <Tabs defaultValue="store" className="space-y-6">
-              <TabsList className="flex h-auto w-full flex-wrap justify-start gap-2 bg-transparent p-0">
+              <TabsList className="flex h-auto w-full flex-wrap justify-start gap-2 bg-transparent p-0" aria-label="Kategori pengaturan">
                 <TabsTrigger value="store" className="rounded-full px-4 py-2">
                   <Store className="mr-2 h-4 w-4" />
                   Info Toko
@@ -404,12 +408,14 @@ export function SettingsWorkspace() {
                   }
                 >
                   <div className="grid gap-4 md:grid-cols-3">
-                    <Field label="Metode stok default">
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium">Metode stok default</legend>
                       <div className="grid grid-cols-2 gap-2">
                         {(['FIFO', 'FEFO'] as const).map((method) => (
                           <button
                             key={method}
                             type="button"
+                            aria-pressed={inventory.defaultStockMethod === method}
                             onClick={() => setInventory((c) => ({ ...c, defaultStockMethod: method }))}
                             className={cn(
                               'rounded-2xl border px-4 py-3 text-left text-sm transition-colors',
@@ -425,7 +431,7 @@ export function SettingsWorkspace() {
                           </button>
                         ))}
                       </div>
-                    </Field>
+                    </fieldset>
                     <Field label="Alert stok rendah">
                       <Input type="number" min={0} value={inventory.lowStockAlertDays} onChange={(event) => setInventory((c) => ({ ...c, lowStockAlertDays: event.target.value }))} />
                     </Field>
@@ -433,14 +439,9 @@ export function SettingsWorkspace() {
                       <Input type="number" min={0} value={inventory.expiryAlertDays} onChange={(event) => setInventory((c) => ({ ...c, expiryAlertDays: event.target.value }))} />
                     </Field>
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <Field label="Threshold notifikasi stok" description="Dipakai di dashboard dan laporan stok rendah.">
-                      <Input type="number" min={0} value={inventory.lowStockAlertDays} onChange={(event) => setInventory((c) => ({ ...c, lowStockAlertDays: event.target.value }))} />
-                    </Field>
-                    <Field label="Threshold notifikasi expired" description="Dipakai di dashboard dan laporan kadaluarsa.">
-                      <Input type="number" min={0} value={inventory.expiryAlertDays} onChange={(event) => setInventory((c) => ({ ...c, expiryAlertDays: event.target.value }))} />
-                    </Field>
-                  </div>
+                  <p className="rounded-2xl border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+                    Threshold notifikasi ini dipakai di dashboard, notifikasi stok rendah, dan laporan kadaluarsa.
+                  </p>
                 </SectionCard>
               </TabsContent>
 
@@ -593,7 +594,7 @@ export function SettingsWorkspace() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-border/70 bg-background p-3">
                   <p className="text-xs uppercase text-muted-foreground">Invoice</p>
                   <p className="mt-1 font-mono text-sm">{invoiceSample}</p>

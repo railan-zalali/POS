@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, Package, RefreshCw } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, Package, RefreshCw, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -10,7 +10,12 @@ import { PageHeader } from '@/components/shared'
 import { MetricCard, SectionCard, SimpleTable } from './ReportWidgets'
 import { useReports, type StockReportData } from '@/hooks/useReports'
 import { formatCurrency } from '@/lib/utils/currency'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { toast } from 'sonner'
 
 export function StockReportView() {
@@ -51,10 +56,8 @@ export function StockReportView() {
     )
   }, [report?.rows, search])
 
-  const handleExport = () => {
-    downloadCsv(
-      'laporan-stok.csv',
-      ['Kode', 'Produk', 'Kategori', 'Stok', 'Min Stok', 'Unit', 'Harga Beli', 'Nilai Stok'],
+  const exportRows = useMemo(
+    () =>
       filteredRows.map((row) => [
         row.productCode,
         row.productName,
@@ -65,8 +68,35 @@ export function StockReportView() {
         row.purchasePrice ?? 0,
         row.stockValue,
       ]),
-    )
-  }
+    [filteredRows],
+  )
+
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'laporan-stok',
+      sheetName: 'Stok',
+      title: 'Laporan Stok',
+      subtitle: 'Pantau stok rendah, nilai persediaan, dan jumlah produk aktif.',
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['Kode', 'Produk', 'Kategori', 'Stok', 'Min Stok', 'Unit', 'Harga Beli', 'Nilai Stok'],
+      rows: exportRows,
+      summary: [
+        { label: 'Total produk', value: String(report?.totalProducts ?? 0) },
+        { label: 'Stok rendah', value: String(report?.lowStockCount ?? 0) },
+        { label: 'Out of stock', value: String(report?.outOfStockCount ?? 0) },
+        { label: 'Nilai stok', value: formatCurrency(report?.totalStockValue ?? 0) },
+      ],
+    }),
+    [exportRows, report?.lowStockCount, report?.outOfStockCount, report?.totalProducts, report?.totalStockValue],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -79,9 +109,21 @@ export function StockReportView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }

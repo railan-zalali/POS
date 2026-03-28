@@ -42,7 +42,7 @@ export function DashboardBreadcrumb() {
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
-            <Link href="/dashboard" className="flex items-center gap-1">
+            <Link href="/dashboard" className="flex items-center gap-1" aria-label="Beranda">
               <Home className="h-3 w-3" />
             </Link>
           </BreadcrumbLink>

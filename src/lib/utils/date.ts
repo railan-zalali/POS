@@ -82,6 +82,24 @@ export function getCurrentMonthRange(): { from: Date; to: Date } {
 }
 
 /**
+ * Dapatkan tanggal awal dan akhir minggu ini.
+ */
+export function getCurrentWeekRange(): { from: Date; to: Date } {
+  const now = new Date()
+  const day = now.getDay()
+  const diffToMonday = day === 0 ? -6 : 1 - day
+  const from = new Date(now)
+  from.setDate(now.getDate() + diffToMonday)
+  from.setHours(0, 0, 0, 0)
+
+  const to = new Date(from)
+  to.setDate(from.getDate() + 6)
+  to.setHours(23, 59, 59, 999)
+
+  return { from, to }
+}
+
+/**
  * Dapatkan tanggal awal hari ini
  */
 export function getToday(): Date {

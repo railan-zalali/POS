@@ -25,6 +25,8 @@ export function EmptyState({
         'flex flex-col items-center justify-center py-16 text-center',
         className
       )}
+      role="status"
+      aria-live="polite"
     >
       {Icon && (
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">

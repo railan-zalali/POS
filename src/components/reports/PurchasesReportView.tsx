@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Download, RefreshCw, Truck } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, RefreshCw, Truck, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,7 +22,12 @@ import { useReports, type PurchasesReportData } from '@/hooks/useReports'
 import { useSuppliers } from '@/hooks/useSuppliers'
 import { formatCurrency } from '@/lib/utils/currency'
 import { formatDateShort, getCurrentMonthRange } from '@/lib/utils/date'
-import { downloadCsv } from '@/lib/utils/export'
+import {
+  exportTableCsv,
+  exportTablePdf,
+  exportTablePrint,
+  exportTableXlsx,
+} from '@/lib/utils/report-export'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 
@@ -92,13 +97,36 @@ export function PurchasesReportView() {
     [report?.rows],
   )
 
-  const handleExport = () => {
-    downloadCsv(
-      'laporan-pembelian.csv',
-      ['PO', 'Tanggal', 'Supplier', 'Status', 'Subtotal', 'Pajak', 'Total'],
-      exportRows,
-    )
-  }
+  const reportExport = useMemo(
+    () => ({
+      filenameBase: 'laporan-pembelian',
+      sheetName: 'Pembelian',
+      title: 'Laporan Pembelian',
+      subtitle: 'Ringkasan pembelian per supplier, periode, dan status PO.',
+      dateRange: `${dateRange.from.toLocaleDateString('id-ID')} - ${dateRange.to.toLocaleDateString('id-ID')}`,
+      generatedAt: new Date().toLocaleString('id-ID'),
+      generatedBy: 'System',
+      storeName: 'Toko Tani Makmur',
+      storeAddress: '-',
+      headers: ['PO', 'Tanggal', 'Supplier', 'Status', 'Subtotal', 'Pajak', 'Total'],
+      rows: exportRows,
+      summary: [
+        { label: 'Total belanja', value: formatCurrency(report?.totalSpend ?? 0) },
+        { label: 'Purchase order', value: String(report?.totalOrders ?? 0) },
+        { label: 'Supplier aktif', value: String(report?.bySupplier.length ?? 0) },
+        {
+          label: 'Rata-rata PO',
+          value: formatCurrency((report?.totalOrders ?? 0) > 0 ? (report?.totalSpend ?? 0) / (report?.totalOrders ?? 1) : 0),
+        },
+      ],
+    }),
+    [dateRange.from, dateRange.to, exportRows, report?.bySupplier.length, report?.totalOrders, report?.totalSpend],
+  )
+
+  const handleExportCsv = () => exportTableCsv(reportExport)
+  const handleExportXlsx = () => void exportTableXlsx(reportExport)
+  const handleExportPdf = () => void exportTablePdf(reportExport)
+  const handlePrint = () => exportTablePrint(reportExport)
 
   return (
     <div className="space-y-6">
@@ -111,9 +139,21 @@ export function PurchasesReportView() {
               <RefreshCw className="mr-2 h-4 w-4" />
               Refresh
             </Button>
-            <Button variant="outline" onClick={handleExport} disabled={!report || report.rows.length === 0}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={!report || report.rows.length === 0}>
               <Download className="mr-2 h-4 w-4" />
               Export CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportXlsx} disabled={!report || report.rows.length === 0}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={!report || report.rows.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              PDF
+            </Button>
+            <Button variant="outline" onClick={handlePrint} disabled={!report || report.rows.length === 0}>
+              <Printer className="mr-2 h-4 w-4" />
+              Print
             </Button>
           </div>
         }
